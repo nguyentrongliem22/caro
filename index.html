@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cờ Caro - Loem Agency</title>
+    <meta name="description" content="Game Cờ Caro (Gomoku) trực tuyến phát triển bởi Loem Agency.">
+    
+    <!-- Tailwind CSS (Styling) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- FontAwesome (Icons) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <!-- Config Tailwind Theme -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: '#2563EB',   // Xanh dương chủ đạo
+                        secondary: '#4F46E5', 
+                        accent: '#F59E0B',    // Màu vàng
+                        dark: '#111827',
+                        light: '#F3F4F6',
+                        'x-color': '#EF4444', // Đỏ cho X
+                        'o-color': '#10B981'  // Xanh lá cho O
+                    },
+                    animation: {
+                        'pop': 'pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+                        'fade-in': 'fadeIn 0.5s ease-out',
+                    },
+                    keyframes: {
+                        pop: {
+                            '0%': { transform: 'scale(0)', opacity: '0' },
+                            '100%': { transform: 'scale(1)', opacity: '1' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'translateY(-10px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Styles for nuances not covered by Tailwind */
+        body {
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior: none;
+        }
+        
+        /* Board Grid Styling */
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(15, 1fr);
+            gap: 1px;
+            background-color: #D1D5DB; /* Grid line color */
+            border: 2px solid #374151;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+
+        .cell {
+            background-color: white;
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            position: relative;
+        }
+
+        .cell:hover {
+            background-color: #F9FAFB;
+        }
+
+        /* Winning Line Highlight */
+        .cell.win {
+            background-color: #FEF3C7 !important; /* Light yellow background */
+        }
+        
+        /* Last Move Highlight */
+        .cell.last-move::after {
+            content: '';
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background-color: rgba(0,0,0,0.2);
+            border-radius: 50%;
+            bottom: 2px;
+            right: 2px;
+        }
+
+        /* Symbol Styling */
+        .symbol {
+            font-size: clamp(12px, 2.5vw, 24px); /* Responsive font size */
+            font-weight: 800;
+        }
+        
+        .symbol.x { color: #EF4444; text-shadow: 1px 1px 0 rgba(239, 68, 68, 0.1); }
+        .symbol.o { color: #10B981; text-shadow: 1px 1px 0 rgba(16, 185, 129, 0.1); }
+
+        /* Modal Backdrop */
+        .modal-backdrop {
+            background-color: rgba(17, 24, 39, 0.75);
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-dark min-h-screen flex flex-col selection:bg-primary selection:text-white">
+
+    <!-- Header -->
+    <header class="w-full bg-white border-b border-gray-200 shadow-sm sticky top-0 z-20">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 bg-black text-white flex items-center justify-center font-bold rounded">L</div>
+                <span class="font-bold text-lg tracking-tight">LOEM AGENCY</span>
+            </div>
+            
+            <button id="lang-btn" class="flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-300 hover:bg-gray-100 transition text-sm font-medium">
+                <i class="fa-solid fa-globe text-gray-500"></i>
+                <span id="current-lang-text">EN</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Game Area -->
+    <main class="flex-grow flex flex-col items-center justify-center p-4 w-full max-w-5xl mx-auto animate-fade-in">
+        
+        <!-- Game Controls & Status -->
+        <div class="w-full max-w-md mb-6 flex flex-col gap-4">
+            
+            <!-- Title & Mode Selection -->
+            <div class="text-center mb-2">
+                <h1 class="text-3xl font-bold mb-1" data-i18n="gameTitle">Cờ Caro</h1>
+                <p class="text-gray-500 text-sm" data-i18n="subTitle">5 nước liên tiếp để thắng</p>
+            </div>
+
+            <!-- Score Board -->
+            <div class="bg-white p-4 rounded-xl shadow-md border border-gray-100 flex justify-between items-center">
+                <div class="flex flex-col items-center w-1/3">
+                    <span class="font-bold text-x-color text-xl flex items-center gap-1">
+                        <i class="fa-solid fa-xmark"></i> <span data-i18n="player">Bạn</span>
+                    </span>
+                    <span id="score-x" class="text-2xl font-black text-gray-800">0</span>
+                </div>
+                
+                <div class="flex flex-col items-center w-1/3 border-x border-gray-100">
+                     <span class="text-xs text-gray-400 font-bold uppercase tracking-wider" data-i18n="turn">LƯỢT</span>
+                     <div id="turn-indicator" class="mt-1 w-8 h-8 rounded bg-gray-100 flex items-center justify-center text-lg font-bold transition-colors">
+                         <!-- JS will inject icon here -->
+                     </div>
+                </div>
+
+                <div class="flex flex-col items-center w-1/3">
+                    <span class="font-bold text-o-color text-xl flex items-center gap-1">
+                        <i class="fa-regular fa-circle"></i> <span id="opponent-name" data-i18n="opponent">Đối thủ</span>
+                    </span>
+                    <span id="score-o" class="text-2xl font-black text-gray-800">0</span>
+                </div>
+            </div>
+
+            <!-- Toolbar -->
+            <div class="flex gap-2 justify-center">
+                <button id="btn-mode" class="flex-1 bg-white border border-gray-300 text-gray-700 py-2 px-4 rounded-lg shadow-sm hover:bg-gray-50 transition flex items-center justify-center gap-2 font-medium">
+                    <i class="fa-solid fa-robot"></i> <span data-i18n="modePvE">Chơi với Máy</span>
+                </button>
+                <button id="btn-restart" class="flex-1 bg-dark text-white border border-transparent py-2 px-4 rounded-lg shadow-md hover:bg-gray-800 transition flex items-center justify-center gap-2 font-medium">
+                    <i class="fa-solid fa-rotate-right"></i> <span data-i18n="restart">Ván mới</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- The Board -->
+        <div class="w-full max-w-[min(90vw,500px)] aspect-square relative">
+            <div id="game-board" class="w-full h-full rounded-lg overflow-hidden">
+                <!-- Cells generated by JS -->
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full bg-white border-t border-gray-200 py-6 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 text-center">
+            <p class="text-gray-500 text-sm mb-2" data-i18n="footerText">Được thiết kế và phát triển bởi</p>
+            <div class="font-bold text-dark text-lg tracking-wide">LOEM AGENCY</div>
+            <div class="mt-4 flex justify-center gap-4 text-gray-400">
+                <a href="#" class="hover:text-primary transition"><i class="fa-brands fa-facebook"></i></a>
+                <a href="#" class="hover:text-primary transition"><i class="fa-brands fa-instagram"></i></a>
+                <a href="#" class="hover:text-primary transition"><i class="fa-solid fa-globe"></i></a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Winner Modal -->
+    <div id="winner-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden modal-backdrop opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-[90%] text-center transform scale-90 transition-transform duration-300" id="modal-content">
+            <div id="modal-icon" class="text-6xl mb-4 animate-bounce">
+                <!-- Icon inserted by JS -->
+            </div>
+            <h2 id="modal-title" class="text-2xl font-bold text-gray-800 mb-2">Winner!</h2>
+            <p id="modal-message" class="text-gray-500 mb-6">Chiến thắng thuyết phục.</p>
+            <button id="btn-modal-close" class="w-full bg-primary text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:bg-blue-600 transition transform hover:-translate-y-1">
+                <span data-i18n="playAgain">Chơi tiếp</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        /**
+         * Loem Agency Caro Game Logic
+         * Features: Bilingual, Responsive, Minimax-ish AI (Simple Heuristic), State Management
+         */
+
+        const CONFIG = {
+            rows: 15,
+            cols: 15,
+            winCondition: 5
+        };
+
+        const TEXTS = {
+            vi: {
+                gameTitle: "Cờ Caro",
+                subTitle: "Xếp 5 ô liên tiếp để chiến thắng",
+                player: "Bạn (X)",
+                opponent: "Đối thủ",
+                computer: "Máy (O)",
+                turn: "LƯỢT",
+                modePvP: "Chơi 2 Người",
+                modePvE: "Chơi với Máy",
+                restart: "Ván mới",
+                footerText: "Được thiết kế và tối ưu bởi",
+                playAgain: "Chơi ván mới",
+                winTitle: "Chiến Thắng!",
+                drawTitle: "Hòa!",
+                winMsg: "{player} đã giành chiến thắng!",
+                drawMsg: "Bất phân thắng bại.",
+                xTurn: "Lượt X",
+                oTurn: "Lượt O"
+            },
+            en: {
+                gameTitle: "Gomoku",
+                subTitle: "Connect 5 in a row to win",
+                player: "You (X)",
+                opponent: "Opponent",
+                computer: "Bot (O)",
+                turn: "TURN",
+                modePvP: "2 Players",
+                modePvE: "Vs Computer",
+                restart: "Restart",
+                footerText: "Designed and optimized by",
+                playAgain: "Play Again",
+                winTitle: "Winner!",
+                drawTitle: "Draw!",
+                winMsg: "{player} has won the match!",
+                drawMsg: "It's a draw.",
+                xTurn: "X's Turn",
+                oTurn: "O's Turn"
+            }
+        };
+
+        class CaroGame {
+            constructor() {
+                this.lang = 'vi';
+                this.mode = 'PvP'; // PvP or PvE
+                this.board = [];
+                this.currentPlayer = 'x'; // x or o
+                this.gameActive = true;
+                this.moveCount = 0;
+                this.lastMove = null;
+                this.scores = { x: 0, o: 0 };
+                
+                // DOM Elements
+                this.boardEl = document.getElementById('game-board');
+                this.turnIndicator = document.getElementById('turn-indicator');
+                this.scoreXEl = document.getElementById('score-x');
+                this.scoreOEl = document.getElementById('score-o');
+                this.modeBtn = document.getElementById('btn-mode');
+                this.modal = document.getElementById('winner-modal');
+                this.modalContent = document.getElementById('modal-content');
+                this.opponentNameEl = document.getElementById('opponent-name');
+
+                this.init();
+            }
+
+            init() {
+                // Event Listeners
+                document.getElementById('lang-btn').addEventListener('click', () => this.toggleLanguage());
+                document.getElementById('btn-restart').addEventListener('click', () => this.resetGame());
+                this.modeBtn.addEventListener('click', () => this.toggleMode());
+                document.getElementById('btn-modal-close').addEventListener('click', () => {
+                    this.closeModal();
+                    this.resetGame();
+                });
+
+                // Init Board State
+                this.createBoardUI();
+                this.resetGame();
+                this.updateLanguageUI();
+            }
+
+            createBoardUI() {
+                this.boardEl.innerHTML = '';
+                for (let r = 0; r < CONFIG.rows; r++) {
+                    for (let c = 0; c < CONFIG.cols; c++) {
+                        const cell = document.createElement('div');
+                        cell.classList.add('cell');
+                        cell.dataset.row = r;
+                        cell.dataset.col = c;
+                        cell.addEventListener('click', () => this.handleCellClick(r, c));
+                        this.boardEl.appendChild(cell);
+                    }
+                }
+            }
+
+            resetGame() {
+                // Reset State
+                this.board = Array(CONFIG.rows).fill().map(() => Array(CONFIG.cols).fill(null));
+                this.currentPlayer = 'x';
+                this.gameActive = true;
+                this.moveCount = 0;
+                this.lastMove = null;
+
+                // Reset UI
+                document.querySelectorAll('.cell').forEach(cell => {
+                    cell.innerHTML = '';
+                    cell.classList.remove('win', 'last-move');
+                });
+                
+                this.updateTurnIndicator();
+            }
+
+            handleCellClick(r, c) {
+                if (!this.gameActive || this.board[r][c]) return;
+                
+                // Human Move
+                this.makeMove(r, c, this.currentPlayer);
+
+                // Check Win/Draw
+                if (this.checkWin(r, c, this.currentPlayer)) {
+                    this.endGame(this.currentPlayer);
+                    return;
+                }
+                
+                if (this.moveCount === CONFIG.rows * CONFIG.cols) {
+                    this.endGame('draw');
+                    return;
+                }
+
+                // Switch Turn
+                this.currentPlayer = this.currentPlayer === 'x' ? 'o' : 'x';
+                this.updateTurnIndicator();
+
+                // AI Turn if PvE
+                if (this.mode === 'PvE' && this.currentPlayer === 'o' && this.gameActive) {
+                    setTimeout(() => this.makeComputerMove(), 500); // Slight delay for realism
+                }
+            }
+
+            makeMove(r, c, player) {
+                this.board[r][c] = player;
+                this.moveCount++;
+                
+                // Remove previous last-move indicator
+                if (this.lastMove) {
+                    const prevCell = document.querySelector(`.cell[data-row='${this.lastMove.r}'][data-col='${this.lastMove.c}']`);
+                    if (prevCell) prevCell.classList.remove('last-move');
+                }
+
+                // Update UI
+                const cell = document.querySelector(`.cell[data-row='${r}'][data-col='${c}']`);
+                const icon = player === 'x' ? '<i class="fa-solid fa-xmark"></i>' : '<i class="fa-regular fa-circle"></i>';
+                
+                const span = document.createElement('span');
+                span.innerHTML = icon;
+                span.className = `symbol ${player} animate-pop`;
+                cell.appendChild(span);
+                cell.classList.add('last-move');
+
+                this.lastMove = { r, c };
+            }
+
+            updateTurnIndicator() {
+                const isX = this.currentPlayer === 'x';
+                this.turnIndicator.innerHTML = isX ? '<i class="fa-solid fa-xmark"></i>' : '<i class="fa-regular fa-circle"></i>';
+                this.turnIndicator.className = `mt-1 w-8 h-8 rounded flex items-center justify-center text-lg font-bold transition-colors ${isX ? 'bg-red-100 text-x-color' : 'bg-green-100 text-o-color'}`;
+            }
+
+            toggleLanguage() {
+                this.lang = this.lang === 'vi' ? 'en' : 'vi';
+                const btnText = document.getElementById('current-lang-text');
+                btnText.textContent = this.lang.toUpperCase();
+                this.updateLanguageUI();
+            }
+
+            updateLanguageUI() {
+                const t = TEXTS[this.lang];
+                document.querySelectorAll('[data-i18n]').forEach(el => {
+                    const key = el.getAttribute('data-i18n');
+                    if (t[key]) el.textContent = t[key];
+                });
+
+                // Update dynamic button texts based on state
+                this.modeBtn.innerHTML = this.mode === 'PvP' 
+                    ? `<i class="fa-solid fa-robot"></i> <span>${t.modePvE}</span>`
+                    : `<i class="fa-solid fa-user-group"></i> <span>${t.modePvP}</span>`;
+                
+                this.opponentNameEl.textContent = this.mode === 'PvE' ? t.computer : t.opponent;
+            }
+
+            toggleMode() {
+                this.mode = this.mode === 'PvP' ? 'PvE' : 'PvP';
+                this.updateLanguageUI();
+                this.scores = { x: 0, o: 0 };
+                this.scoreXEl.textContent = 0;
+                this.scoreOEl.textContent = 0;
+                this.resetGame();
+            }
+
+            // --- Game Logic (Win Check) ---
+            checkWin(r, c, player) {
+                const directions = [
+                    [0, 1],  // Horizontal
+                    [1, 0],  // Vertical
+                    [1, 1],  // Diagonal \
+                    [1, -1]  // Diagonal /
+                ];
+
+                for (let [dr, dc] of directions) {
+                    let count = 1;
+                    let winningCells = [{r, c}];
+
+                    // Check forward
+                    for (let i = 1; i < 5; i++) {
+                        const nr = r + dr * i;
+                        const nc = c + dc * i;
+                        if (nr >= 0 && nr < CONFIG.rows && nc >= 0 && nc < CONFIG.cols && this.board[nr][nc] === player) {
+                            count++;
+                            winningCells.push({r: nr, c: nc});
+                        } else break;
+                    }
+
+                    // Check backward
+                    for (let i = 1; i < 5; i++) {
+                        const nr = r - dr * i;
+                        const nc = c - dc * i;
+                        if (nr >= 0 && nr < CONFIG.rows && nc >= 0 && nc < CONFIG.cols && this.board[nr][nc] === player) {
+                            count++;
+                            winningCells.push({r: nr, c: nc});
+                        } else break;
+                    }
+
+                    if (count >= 5) {
+                        this.highlightWin(winningCells);
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            highlightWin(cells) {
+                cells.forEach(({r, c}) => {
+                    const cell = document.querySelector(`.cell[data-row='${r}'][data-col='${c}']`);
+                    if (cell) cell.classList.add('win');
+                });
+            }
+
+            endGame(winner) {
+                this.gameActive = false;
+                const t = TEXTS[this.lang];
+                const modalIcon = document.getElementById('modal-icon');
+                const modalTitle = document.getElementById('modal-title');
+                const modalMsg = document.getElementById('modal-message');
+
+                if (winner === 'draw') {
+                    modalIcon.innerHTML = '<i class="fa-solid fa-handshake text-gray-400"></i>';
+                    modalTitle.textContent = t.drawTitle;
+                    modalMsg.textContent = t.drawMsg;
+                } else {
+                    this.scores[winner]++;
+                    if(winner === 'x') this.scoreXEl.textContent = this.scores.x;
+                    else this.scoreOEl.textContent = this.scores.o;
+
+                    const colorClass = winner === 'x' ? 'text-x-color' : 'text-o-color';
+                    const iconClass = winner === 'x' ? 'fa-xmark' : 'fa-circle';
+                    const playerName = winner === 'x' ? t.player.replace(" (X)", "") : (this.mode === 'PvE' ? t.computer.replace(" (O)", "") : t.opponent);
+
+                    modalIcon.innerHTML = `<i class="fa-solid ${iconClass} ${colorClass}"></i>`;
+                    modalTitle.textContent = t.winTitle;
+                    modalTitle.className = `text-3xl font-bold mb-2 ${colorClass}`;
+                    modalMsg.textContent = t.winMsg.replace('{player}', playerName);
+                }
+
+                // Show Modal
+                this.modal.classList.remove('hidden');
+                setTimeout(() => {
+                    this.modal.classList.remove('opacity-0');
+                    this.modalContent.classList.remove('scale-90');
+                    this.modalContent.classList.add('scale-100');
+                }, 10);
+            }
+
+            closeModal() {
+                this.modal.classList.add('opacity-0');
+                this.modalContent.classList.remove('scale-100');
+                this.modalContent.classList.add('scale-90');
+                setTimeout(() => {
+                    this.modal.classList.add('hidden');
+                }, 300);
+            }
+
+            // --- Simple AI (Heuristic) ---
+            makeComputerMove() {
+                // 1. Try to win
+                let move = this.findBestMove('o');
+                // 2. Block X from winning
+                if (!move) move = this.findBestMove('x');
+                // 3. Strategic play (center/random)
+                if (!move) move = this.getStrategicMove();
+
+                this.makeMove(move.r, move.c, 'o');
+
+                if (this.checkWin(move.r, move.c, 'o')) {
+                    this.endGame('o');
+                    return;
+                }
+                
+                if (this.moveCount === CONFIG.rows * CONFIG.cols) {
+                    this.endGame('draw');
+                    return;
+                }
+
+                this.currentPlayer = 'x';
+                this.updateTurnIndicator();
+            }
+
+            findBestMove(player) {
+                // Check if any move creates 5 in a row (win) or blocks 5 in a row
+                // This is a simplified scan. For full AI, we need Minimax, but that's heavy for a single file UI focus.
+                // We will scan for 4 consecutive stones with an open end.
+                
+                // Helper to check lines
+                const checkLine = (r, c, dr, dc, p) => {
+                    let count = 0;
+                    for (let i = 1; i < 5; i++) {
+                        const nr = r + dr * i;
+                        const nc = c + dc * i;
+                        if (nr >= 0 && nr < CONFIG.rows && nc >= 0 && nc < CONFIG.cols && this.board[nr][nc] === p) count++;
+                        else break;
+                    }
+                    return count;
+                };
+
+                // Priority: 4 in a row > 3 in a row (open)
+                // We scan empty cells to see if placing there completes a line
+                let bestScore = 0;
+                let bestMove = null;
+
+                for (let r = 0; r < CONFIG.rows; r++) {
+                    for (let c = 0; c < CONFIG.cols; c++) {
+                        if (this.board[r][c] === null) {
+                            const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+                            let score = 0;
+                            
+                            for (let [dr, dc] of directions) {
+                                // Check both directions from this empty cell
+                                const forward = checkLine(r, c, dr, dc, player);
+                                const backward = checkLine(r, c, -dr, -dc, player);
+                                const total = forward + backward;
+
+                                if (total >= 4) return {r, c}; // Win imminent
+                                if (total === 3) score += 10; // Threat
+                                if (total === 2) score += 5;
+                            }
+                            
+                            if (score > bestScore) {
+                                bestScore = score;
+                                bestMove = {r, c};
+                            }
+                        }
+                    }
+                }
+                return bestScore > 0 ? bestMove : null;
+            }
+
+            getStrategicMove() {
+                // If center is empty, take it
+                const center = Math.floor(CONFIG.rows / 2);
+                if (!this.board[center][center]) return {r: center, c: center};
+
+                // Get neighbors of existing moves
+                const candidates = [];
+                for (let r = 0; r < CONFIG.rows; r++) {
+                    for (let c = 0; c < CONFIG.cols; c++) {
+                        if (this.board[r][c] === null) {
+                            // Check if it has neighbors
+                            let hasNeighbor = false;
+                            for (let dr = -1; dr <= 1; dr++) {
+                                for (let dc = -1; dc <= 1; dc++) {
+                                    const nr = r + dr, nc = c + dc;
+                                    if (nr >= 0 && nr < CONFIG.rows && nc >= 0 && nc < CONFIG.cols && this.board[nr][nc] !== null) {
+                                        hasNeighbor = true;
+                                        break;
+                                    }
+                                }
+                                if (hasNeighbor) break;
+                            }
+                            if (hasNeighbor) candidates.push({r, c});
+                        }
+                    }
+                }
+                
+                if (candidates.length > 0) {
+                    return candidates[Math.floor(Math.random() * candidates.length)];
+                }
+
+                // Fallback: Random empty cell
+                let r, c;
+                do {
+                    r = Math.floor(Math.random() * CONFIG.rows);
+                    c = Math.floor(Math.random() * CONFIG.cols);
+                } while (this.board[r][c] !== null);
+                return {r, c};
+            }
+        }
+
+        // Initialize Game
+        document.addEventListener('DOMContentLoaded', () => {
+            const game = new CaroGame();
+        });
+
+    </script>
+</body>
+</html>
